@@ -33,7 +33,21 @@ fi
 for tool in python3 openssl curl; do command -v "$tool" >/dev/null || die "Butuh $tool";done
 host=$(tailscale status --json | python3 -c 'import json,sys;s=json.load(sys.stdin); print(s["Self"]["DNSName"].rstrip(".") if s["BackendState"]=="Running" else "")')
 [[ $host =~ ^[a-zA-Z0-9.-]+\.ts\.net$ ]] || die 'Periksa tailscale up dan MagicDNS.'
-if ss -H -ltn 'sport = :8080' | grep .;then die 'Port 8080 sudah dipakai.';fi
+port=$(python3 - <<'PYPORT'
+import socket
+for port in range(8080,8100):
+    with socket.socket() as listener:
+        try:
+            listener.bind(("127.0.0.1",port))
+        except OSError:
+            continue
+        print(port)
+        break
+else:
+    raise SystemExit("Tidak ada port lokal tersedia di 8080–8099.")
+PYPORT
+)
+echo "VERMON Central: 127.0.0.1:$port"
 systemctl enable --now mysql
 mysql -uroot -NBe 'SELECT 1' >/dev/null || die 'Butuh akses sudo mysql lokal.'
 [[ $(mysql -uroot -NBe "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='vermon'") == 0 ]] || die 'Database vermon sudah ada. Instalasi dibatalkan.'
@@ -56,6 +70,7 @@ vault=$(openssl rand -base64 32)
 envfile=/etc/vermon/vermon.env
 cat >"$envfile" <<ENV
 VERMON_ORIGIN=https://$host
+VERMON_PORT=$port
 VERMON_MYSQL_DSN=vermon:$secret@tcp(127.0.0.1:3306)/vermon?parseTime=true&timeout=5s&readTimeout=15s&writeTimeout=15s
 VERMON_ADMIN_PASSWORD=$admin
 VERMON_TOTP_SECRET=$otp
@@ -75,10 +90,10 @@ install -m 0644 vermon.service /etc/systemd/system/vermon.service
 systemctl daemon-reload
 systemctl enable --now vermon
 for i in {1..20}; do
- if curl -fs --max-time 3 http://127.0.0.1:8080/health >/dev/null;then
+ if curl -fs --max-time 3 http://127.0.0.1:$port/health >/dev/null;then
   echo 'Central aktif. Kredensial ada di /etc/vermon/vermon.env.'
   echo "Dashboard: https://$host"
-  tailscale serve --bg http://127.0.0.1:8080
+  tailscale serve --bg http://127.0.0.1:$port
   tailscale serve status
   exit 0
  fi

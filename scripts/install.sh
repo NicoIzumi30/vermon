@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 for c in go mysql tailscale systemctl openssl curl; do command -v "$c" >/dev/null || { echo "Missing $c"; exit 1; }; done
 [[ -f /etc/vermon/vermon.env ]] || { echo 'Create /etc/vermon/vermon.env first (see DEPLOY.md)'; exit 1; }
 [[ $(stat -c '%a:%u' /etc/vermon/vermon.env) == 600:0 ]] || { echo 'Environment must be root-owned mode 600'; exit 1; }
+port=$(sed -n 's/^VERMON_PORT=//p' /etc/vermon/vermon.env)
+port=${port:-8080}
+[[ $port =~ ^[1-9][0-9]{3,4}$ && $port -ge 1024 && $port -le 65535 ]] || { echo "Invalid VERMON_PORT"; exit 1; }
 bash scripts/build-assets.sh
 go mod tidy
 go test ./...
@@ -22,7 +25,7 @@ install -m 0644 vermon.service /etc/systemd/system/vermon.service
 systemctl daemon-reload
 systemctl enable vermon
 systemctl restart vermon
-for i in {1..20}; do if curl -fsS http://127.0.0.1:8080/health; then echo; echo 'Local health passed. Configure Tailscale Serve per DEPLOY.md.'; exit 0; fi; sleep 1; done
+for i in {1..20}; do if curl -fsS http://127.0.0.1:${port}/health; then echo; echo 'Local health passed. Configure Tailscale Serve per DEPLOY.md.'; exit 0; fi; sleep 1; done
 systemctl stop vermon
  echo 'Health failed; service stopped. Inspect journalctl -u vermon.' >&2
 exit 1

@@ -1,5 +1,7 @@
 # VERMON · Pembaruan dashboard dan agent 1.1
 
+Instalasi baru memilih port loopback pertama yang tersedia dari 8080 sampai 8099. Periksa dengan `sudo grep "^VERMON_PORT=" /etc/vermon/vermon.env`. Instalasi lama tanpa VERMON_PORT tetap memakai 8080.
+
 ## Central yang sudah terpasang
 
 Jalankan di mesin central dari direktori proyek. Restart menghentikan sesi SSH dan transfer aktif. Selesaikan pekerjaan tersebut terlebih dahulu.

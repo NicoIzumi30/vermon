@@ -69,6 +69,8 @@ p=Path('/etc/vermon/vermon.env')
 if not p.is_file() or p.is_symlink() or p.stat().st_uid:
     sys.exit("File environment Central tidak ditemukan atau pemiliknya salah.")
 s=p.read_text()
+port=next((line.split('=',1)[1] for line in s.splitlines() if line.startswith("VERMON_PORT=")), "8080")
+if not re.fullmatch("[1-9][0-9]{3,4}",port) or not 1024<=int(port)<=65535:sys.exit("Invalid VERMON_PORT")
 matches=list(re.finditer(r'(?m)^[ \t]*VERMON_ALLOWED_SSH_IPS[ \t]*=[ \t]*(.*)$',s))
 if len(matches)>1: sys.exit("Periksa entri VERMON_ALLOWED_SSH_IPS ganda.")
 raw=matches[0][1].strip() if matches else ''
@@ -91,7 +93,7 @@ save(p,updated)
 try:
     subprocess.run(['systemctl','restart','vermon'],check=True)
     for i in range(20):
-        if subprocess.run(['curl','-fs','--max-time','2','http://127.0.0.1:8080/health'],stdout=subprocess.DEVNULL).returncode==0:
+        if subprocess.run(['curl','-fs','--max-time','2',f'http://127.0.0.1:{port}/health'],stdout=subprocess.DEVNULL).returncode==0:
             print('Backup:',backup)
             break
         time.sleep(1)

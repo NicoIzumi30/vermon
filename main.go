@@ -248,7 +248,22 @@ func metrics(w http.ResponseWriter, r *http.Request) {
 	}
 	out(w, 200, a)
 }
+func centralAddress(port string) (string, error) {
+	if port == "" {
+		port = "8080"
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1024 || n > 65535 || strconv.Itoa(n) != port {
+		return "", errors.New("VERMON_PORT must be an integer from 1024 to 65535")
+	}
+	return "127.0.0.1:" + port, nil
+}
+
 func main() {
+	addr, err := centralAddress(os.Getenv("VERMON_PORT"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	pw := os.Getenv("VERMON_ADMIN_PASSWORD")
 	if len(pw) < 24 {
 		log.Fatal("VERMON_ADMIN_PASSWORD must be at least 24 characters")
@@ -281,7 +296,7 @@ func main() {
 	handler := routes()
 	go cleanup()
 	go pollAlerts()
-	s := &http.Server{Addr: "127.0.0.1:8080", Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
+	s := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 60 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Fatal(s.ListenAndServe())
 }
 
