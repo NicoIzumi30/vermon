@@ -9,6 +9,16 @@ import (
 	"time"
 )
 
+const (
+	sessionLifetime  = 24 * time.Hour
+	sessionSeconds   = int(sessionLifetime / time.Second)
+	activeSessionSQL = "expires_at>UTC_TIMESTAMP(6)"
+	sessionCheckSQL  = "SELECT COUNT(*) FROM sessions WHERE token_hash=? AND " + activeSessionSQL
+)
+
+// Keep cookies expired under the former idle policy from becoming valid again.
+func sessionHash(token string) []byte { return hash("vermon/session/v2/" + token) }
+
 func validTOTPSecret() bool {
 	b, e := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(os.Getenv("VERMON_TOTP_SECRET")))
 	return e == nil && len(b) >= 20
@@ -26,7 +36,7 @@ func watchSession(r *http.Request, closeFn func()) func() {
 			case <-ticker.C:
 				var n int
 				q, c := context.WithTimeout(ctx, 2*time.Second)
-				e := db.QueryRowContext(q, "SELECT COUNT(*) FROM sessions WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6) AND last_seen>UTC_TIMESTAMP(6)-INTERVAL 15 MINUTE", hash(t)).Scan(&n)
+				e := db.QueryRowContext(q, sessionCheckSQL, sessionHash(t)).Scan(&n)
 				c()
 				if e != nil || n != 1 {
 					closeFn()

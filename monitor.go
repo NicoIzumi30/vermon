@@ -55,11 +55,11 @@ func channelStatus() map[string]bool {
 
 func workspaceStatus(w http.ResponseWriter, r *http.Request) {
 	var sessions int
-	if db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM sessions WHERE expires_at>UTC_TIMESTAMP(6) AND last_seen>UTC_TIMESTAMP(6)-INTERVAL 15 MINUTE").Scan(&sessions) != nil {
+	if db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM sessions WHERE "+activeSessionSQL).Scan(&sessions) != nil {
 		fail(w, 503, "Session count unavailable")
 		return
 	}
-	out(w, 200, map[string]any{"sessions": sessions, "channels": channelStatus(), "origin": publicOrigin})
+	out(w, 200, map[string]any{"sessions": sessions, "session_hours": int(sessionLifetime / time.Hour), "channels": channelStatus(), "origin": publicOrigin})
 }
 
 func connectionStatus(w http.ResponseWriter, r *http.Request) {

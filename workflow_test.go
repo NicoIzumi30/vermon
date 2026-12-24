@@ -19,10 +19,12 @@ import (
 // This adapter verifies request/response wiring, not MySQL SQL syntax.
 type flowStore struct {
 	driver.Conn
-	key     []byte
-	secret  []byte
-	payload string
-	touches int
+	key        []byte
+	secret     []byte
+	payload    string
+	touches    int
+	sessionKey []byte
+	lifetime   int64
 }
 type flowConnector struct{ store *flowStore }
 
@@ -56,6 +58,9 @@ func (c *flowStore) ExecContext(_ context.Context, q string, args []driver.Named
 	switch {
 	case strings.HasPrefix(q, "INSERT INTO remote_config"), strings.HasPrefix(q, "UPDATE remote_config"):
 		c.secret = bytes.Clone(args[0].Value.([]byte))
+	case strings.HasPrefix(q, "INSERT INTO sessions"):
+		c.sessionKey = bytes.Clone(args[0].Value.([]byte))
+		c.lifetime = args[1].Value.(int64)
 	case strings.HasPrefix(q, "INSERT INTO servers"):
 		c.key = args[2].Value.([]byte)
 	case strings.HasPrefix(q, "INSERT INTO telemetry"):
@@ -71,7 +76,7 @@ func (c *flowStore) ExecContext(_ context.Context, q string, args []driver.Named
 func (c *flowStore) QueryContext(_ context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
 	switch {
 	case strings.Contains(q, "COUNT(*) FROM sessions"):
-		if len(args) > 0 && !bytes.Equal(args[0].Value.([]byte), hash("test-session")) {
+		if len(args) > 0 && !bytes.Equal(args[0].Value.([]byte), sessionHash("test-session")) {
 			return row(int64(0))
 		}
 		return row(int64(1))
@@ -152,5 +157,25 @@ func TestMonitoringFlow(t *testing.T) {
 	}
 	if got := strings.TrimSpace(call("POST", "notifications/test", "{}", "", 200)); got != "{}" {
 		t.Fatal(got)
+	}
+}
+
+func TestFixedSessionLifetime(t *testing.T) {
+	old := db
+	store := &flowStore{}
+	db = sql.OpenDB(flowConnector{store})
+	defer func() { db.Close(); db = old }()
+	w := httptest.NewRecorder()
+	issueSession(w, httptest.NewRequest("POST", "/api/v1/auth/login", nil))
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].MaxAge != 86400 || store.lifetime != 86400 {
+		t.Fatal("login must last one day in browser and database")
+	}
+	cookie := cookies[0]
+	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteStrictMode || !bytes.Equal(store.sessionKey, sessionHash(cookie.Value)) || bytes.Equal(store.sessionKey, hash(cookie.Value)) {
+		t.Fatal("session protections or legacy token isolation lost")
+	}
+	if strings.Contains(sessionCheckSQL, "last_seen") || !strings.Contains(sessionCheckSQL, "expires_at>UTC_TIMESTAMP(6)") {
+		t.Fatal("only absolute expiry should limit an unrevoked session")
 	}
 }

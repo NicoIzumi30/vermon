@@ -407,7 +407,7 @@ func terminal(w http.ResponseWriter, r *http.Request) {
 			defer cancel()
 			db.ExecContext(ctx, "INSERT INTO audit(server_id,action) VALUES (?,?)", r.PathValue("id"), "terminal.close")
 		}()
-		timer := time.AfterFunc(15*time.Minute, func() { ws.Close(); s.Close() })
+		timer := time.AfterFunc(sessionLifetime, func() { ws.Close(); s.Close() })
 		defer timer.Stop()
 		go func() { s.Wait(); ws.Close() }()
 		for {
@@ -719,7 +719,7 @@ func logs(w http.ResponseWriter, r *http.Request) {
 		stopWatch := watchSession(r, func() { ws.Close(); s.Close() })
 		defer stopWatch()
 		ws.SetReadLimit(1024)
-		timer := time.AfterFunc(15*time.Minute, func() { ws.Close(); s.Close() })
+		timer := time.AfterFunc(sessionLifetime, func() { ws.Close(); s.Close() })
 		defer timer.Stop()
 		go func() {
 			for {

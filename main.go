@@ -71,7 +71,7 @@ func passiveFleetRead(r *http.Request) bool {
 func auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var n int
-		e := db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM sessions WHERE token_hash=? AND expires_at>UTC_TIMESTAMP(6) AND last_seen>UTC_TIMESTAMP(6)-INTERVAL 15 MINUTE", hash(sessionToken(r))).Scan(&n)
+		e := db.QueryRowContext(r.Context(), sessionCheckSQL, sessionHash(sessionToken(r))).Scan(&n)
 		if e != nil {
 			fail(w, 503, "database unavailable")
 			return
@@ -81,7 +81,7 @@ func auth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !passiveFleetRead(r) {
-			if _, e := db.ExecContext(r.Context(), "UPDATE sessions SET last_seen=UTC_TIMESTAMP(6) WHERE token_hash=?", hash(sessionToken(r))); e != nil {
+			if _, e := db.ExecContext(r.Context(), "UPDATE sessions SET last_seen=UTC_TIMESTAMP(6) WHERE token_hash=?", sessionHash(sessionToken(r))); e != nil {
 				fail(w, 503, "database unavailable")
 				return
 			}
@@ -109,13 +109,17 @@ func login(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "invalid OTP")
 		return
 	}
+	issueSession(w, r)
+}
+
+func issueSession(w http.ResponseWriter, r *http.Request) {
 	t := token()
-	_, e := db.ExecContext(r.Context(), "INSERT INTO sessions(token_hash,expires_at,last_seen) VALUES (?,UTC_TIMESTAMP(6)+INTERVAL 8 HOUR,UTC_TIMESTAMP(6))", hash(t))
+	_, e := db.ExecContext(r.Context(), "INSERT INTO sessions(token_hash,expires_at,last_seen) VALUES (?,UTC_TIMESTAMP(6)+INTERVAL ? SECOND,UTC_TIMESTAMP(6))", sessionHash(t), sessionSeconds)
 	if e != nil {
 		fail(w, 503, "database unavailable")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-vermon_session", Value: t, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 28800})
+	http.SetCookie(w, &http.Cookie{Name: "__Host-vermon_session", Value: t, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: sessionSeconds})
 	out(w, 200, map[string]bool{"ok": true})
 }
 func create(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +315,7 @@ func routes() http.Handler {
 	})
 	m.HandleFunc("POST /api/v1/auth/login", login)
 	m.HandleFunc("POST /api/v1/auth/logout", auth(func(w http.ResponseWriter, r *http.Request) {
-		_, e := db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", hash(sessionToken(r)))
+		_, e := db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", sessionHash(sessionToken(r)))
 		if e != nil {
 			fail(w, 503, "database unavailable")
 			return

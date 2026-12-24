@@ -88,7 +88,7 @@ Kolom kunci vermon-remote dapat dibiarkan kosong untuk mempertahankan kunci laya
 
 Masuk ke Terminal untuk membuka sesi SSH otomatis dengan profil tersimpan. Pilih + New tab untuk sesi lain pada server yang sama. Memilih server lain di sidebar membuka tab server tersebut atau kembali ke tab yang sudah ada. Tombol Disconnect, Reconnect, Clear dan Ctrl+C hanya berlaku pada tab aktif. Tombol × menutup satu sesi. Keluar dari halaman Terminal, logout atau memuat ulang halaman menutup semua tab terminal di halaman itu. Simpan pekerjaan sebelum pindah menu.
 
-Batas Central tetap empat sesi terminal bersamaan untuk seluruh pengguna. Sesi yang mencapai batas waktu 15 menit memerlukan Reconnect.
+Batas Central tetap empat sesi terminal bersamaan untuk seluruh pengguna. Sesi login berlaku 24 jam sejak masuk, termasuk saat tidak ada aktivitas. Terminal dan Live Logs mengikuti sisa masa login. Setelah pembaruan dari versi dengan batas idle, masuk kembali satu kali. Gunakan Sign out saat meninggalkan perangkat bersama.
 
 ## Database tanpa password MySQL di dashboard
 

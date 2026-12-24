@@ -11,8 +11,8 @@ mount(async () => {
 });
 const stats = computed(() => [
   ["Active sessions", config.value?.sessions],
-  ["Idle timeout", "15 min"],
-  ["Session lifetime", "8 hours"],
+  ["Idle timeout", "None"],
+  ["Session lifetime", config.value ? config.value.session_hours + " hours" : "…"],
   ["Authenticator", "Required"],
 ]);
 const rows = computed(() => [
