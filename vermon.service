@@ -1,0 +1,23 @@
+[Unit]
+Description=VERMON development candidate
+After=network-online.target mysql.service tailscaled.service
+[Service]
+User=vermon
+Group=vermon
+EnvironmentFile=/etc/vermon/vermon.env
+ExecStart=/opt/vermon/vermon
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

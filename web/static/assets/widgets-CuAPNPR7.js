@@ -1,0 +1,1 @@
+function c(e){return e?new Date(e).toLocaleString():"Never"}function n(e,r){const o=URL.createObjectURL(e),t=document.createElement("a");t.href=o,t.download=r,t.click(),setTimeout(()=>URL.revokeObjectURL(o),3e4)}export{n as e,c as f};

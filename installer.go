@@ -1,0 +1,234 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+//go:embed VERMON-Agent-v1.1.zip
+var installerArchive []byte
+
+//go:embed install-vps.sh
+var githubBootstrap []byte
+
+func githubInstallCommand() string {
+	return fmt.Sprintf(`(set -e; f=$(mktemp); trap 'rm -f "$f"' EXIT; curl -q -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/NicoIzumi30/vermon/main/install-vps.sh -o "$f"; echo "%x  $f" | sha256sum -c -; sudo bash "$f" %x)`, sha256.Sum256(githubBootstrap), sha256.Sum256(installerArchive))
+}
+
+// Tickets authorize the initial host binding, separately from telemetry.
+func installerTicket(id string, expire time.Time) string {
+	nonce := make([]byte, vault.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		panic(err)
+	}
+	data, _ := json.Marshal(expire.Unix())
+	return base64.RawURLEncoding.EncodeToString(vault.Seal(nonce, nonce, data, []byte("vermon/setup/"+id)))
+}
+func validInstallerTicket(id, ticket string) bool {
+	b, err := base64.RawURLEncoding.DecodeString(ticket)
+	n := vault.NonceSize()
+	if err != nil || len(b) <= n {
+		return false
+	}
+	raw, err := vault.Open(nil, b[:n], b[n:], []byte("vermon/setup/"+id))
+	var expires int64
+	return err == nil && json.Unmarshal(raw, &expires) == nil && expires > time.Now().Unix()
+}
+
+func installerDownload(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct{ Token string }
+	if !decode(w, r, &body) {
+		return
+	}
+	var expected []byte
+	if !idRE.MatchString(id) || db.QueryRowContext(r.Context(), "SELECT token_hash FROM servers WHERE BINARY id=?", id).Scan(&expected) != nil {
+		fail(w, 404, "Server not found")
+		return
+	}
+	if body.Token != "" && (!regexp.MustCompile("^[a-f0-9]{64}$").MatchString(body.Token) || subtle.ConstantTimeCompare(hash(body.Token), expected) != 1) {
+		fail(w, 400, "Token does not match registration")
+		return
+	}
+	if !regexp.MustCompile(`^https://[a-zA-Z0-9.-]+(:[0-9]+)?$`).MatchString(publicOrigin) {
+		fail(w, 500, "Invalid Central origin")
+		return
+	}
+	ticket := installerTicket(id, time.Now().Add(24*time.Hour))
+	audit(r, "installer.download")
+	if r.URL.Query().Get("format") == "github" {
+		payload := strings.Join([]string{publicOrigin, id, body.Token, ticket, ""}, "\n")
+		out(w, 200, map[string]string{"command": githubInstallCommand(), "code": base64.StdEncoding.EncodeToString([]byte(payload))})
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", `attachment; filename="install-vermon-`+id+`.sh"`)
+	fmt.Fprintf(w, `#!/usr/bin/env bash
+set +x
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+[[ $EUID == 0 ]] || { echo 'Use sudo bash to run this file.' >&2; exit 1; }
+work=$(mktemp -d /var/tmp/vermon-install.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+if ! command -v unzip >/dev/null; then
+ if command -v apt-get >/dev/null; then apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y unzip
+ elif command -v dnf >/dev/null; then dnf install -y unzip
+ else echo 'Install unzip first.' >&2; exit 1; fi
+fi
+base64 -d >"$work/agent.zip" <<'VERMON_ARCHIVE'
+`)
+	for start := 0; start < len(installerArchive); start += 3072 {
+		end := min(start+3072, len(installerArchive))
+		if _, err := fmt.Fprintln(w, base64.StdEncoding.EncodeToString(installerArchive[start:end])); err != nil {
+			return
+		}
+	}
+	fmt.Fprintf(w, `
+VERMON_ARCHIVE
+cd "$work"
+echo '%x  agent.zip' | sha256sum --check --quiet
+unzip -q agent.zip
+cd vermon-agent-v1
+printf '%%s\n' '%s' '%s' '%s' '%s' > enrollment
+bash install-all.sh
+`, sha256.Sum256(installerArchive), publicOrigin, id, body.Token, ticket)
+}
+
+func newInstallerKey() (string, error) {
+	_, priv, e := ed25519.GenerateKey(rand.Reader)
+	if e != nil {
+		return "", e
+	}
+	block, e := ssh.MarshalPrivateKey(priv, "vermon")
+	if e != nil {
+		return "", e
+	}
+	return string(pem.EncodeToMemory(block)), nil
+}
+
+func enrollVPS(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var q struct {
+		Ticket, Token, Host, Fingerprint string
+		Database                         bool
+	}
+	if !decode(w, r, &q) {
+		return
+	}
+	if !idRE.MatchString(id) || !validInstallerTicket(id, q.Ticket) {
+		fail(w, 403, "Invalid or expired installer. Download a fresh installer in Settings.")
+		return
+	}
+	var expected []byte
+	if db.QueryRowContext(r.Context(), "SELECT token_hash FROM servers WHERE BINARY id=?", id).Scan(&expected) != nil || subtle.ConstantTimeCompare(hash(q.Token), expected) != 1 {
+		fail(w, 401, "Agent identity does not match this registration")
+		return
+	}
+	addr, e := netip.ParseAddr(q.Host)
+	if e != nil || !netip.MustParsePrefix("100.64.0.0/10").Contains(addr) || !regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`).MatchString(q.Fingerprint) {
+		fail(w, 400, "Invalid Tailscale address or SSH host fingerprint")
+		return
+	}
+	tx, err := db.BeginTx(r.Context(), nil)
+	if err != nil {
+		fail(w, 503, "Cannot open configuration")
+		return
+	}
+	defer tx.Rollback()
+	var secret []byte
+	err = tx.QueryRowContext(r.Context(), "SELECT secret FROM remote_config WHERE server_id=? FOR UPDATE", id).Scan(&secret)
+	var p remoteConfig
+	fresh := err == sql.ErrNoRows
+	if fresh {
+		p = remoteConfig{Host: q.Host, Port: 22, SSHUser: defaultSSHUser, HostKeyType: ssh.KeyAlgoED25519, Fingerprint: q.Fingerprint}
+	} else if err == nil {
+		p, err = decryptConfig(id, secret)
+	}
+	if !fresh && err != nil {
+		fail(w, 409, "Cannot read saved configuration")
+		return
+	}
+	if p.Host != q.Host || p.Fingerprint != q.Fingerprint || p.Port != 22 {
+		fail(w, 409, "SSH destination or fingerprint changed. Check Settings on Central.")
+		return
+	}
+	if q.Database && p.DBAuth != "socket" && (p.DatabaseKey != "" || p.DBPassword != "" || p.DBUser != "") {
+		fail(w, 409, "Existing database credentials preserved. Configure socket access in Settings first.")
+		return
+	}
+	changed := false
+	if p.TerminalKey == "" {
+		changed = true
+		p.TerminalKey, e = newInstallerKey()
+	}
+	if e == nil && q.Database && p.DatabaseKey == "" {
+		changed = true
+		p.DBAuth = "socket"
+		p.DatabaseKey, e = newInstallerKey()
+		if e == nil {
+			e = p.prepareDatabase()
+		}
+	}
+	if e != nil {
+		fail(w, 500, "Could not generate credentials")
+		return
+	}
+	keys := ""
+	for i, k := range []string{p.TerminalKey, p.DatabaseKey} {
+		if i == 1 && !q.Database {
+			break
+		}
+		signer, err := ssh.ParsePrivateKey([]byte(k))
+		if err != nil || signer.PublicKey().Type() != ssh.KeyAlgoED25519 {
+			fail(w, 409, "Installer requires Ed25519 keys")
+			return
+		}
+		keys += string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
+	}
+	if changed {
+		b, _ := json.Marshal(p)
+		n := make([]byte, vault.NonceSize())
+		if _, e = rand.Read(n); e != nil {
+			fail(w, 500, "Random failure")
+			return
+		}
+		sealed := vault.Seal(n, n, b, []byte(id))
+		var res sql.Result
+		if fresh {
+			res, e = tx.ExecContext(r.Context(), "INSERT INTO remote_config(server_id,secret) SELECT id,? FROM servers WHERE BINARY id=? AND token_hash=?", sealed, id, expected)
+		} else {
+			res, e = tx.ExecContext(r.Context(), "UPDATE remote_config SET secret=? WHERE server_id=?", sealed, id)
+		}
+		if e != nil {
+			fail(w, 409, "Cannot initialize settings")
+			return
+		}
+		if count, err := res.RowsAffected(); err != nil || count != 1 {
+			fail(w, 409, "Registration changed")
+			return
+		}
+	}
+	if tx.Commit() != nil {
+		fail(w, 503, "Could not save settings")
+		return
+	}
+	audit(r, "installer.enrolled")
+	w.Header().Set("Content-Type", "text/plain")
+	fmt.Fprintf(w, "%t\n%s", allowedHost(q.Host), keys)
+}
