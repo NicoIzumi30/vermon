@@ -6,15 +6,20 @@ cd "$(dirname "$0")/.."
 bin=/opt/vermon/vermon
 [[ -x "$bin" && -f /etc/vermon/vermon.env ]] || { echo "Existing central installation required."; exit 1; }
 [[ $(systemctl show vermon.service -p ExecStart --value) == *"path=$bin ;"* ]] || { echo "Check the systemd executable path. No change made."; exit 1; }
-sha256sum --check vermon-ui.sha256
-if cmp -s vermon-ui "$bin" && systemctl is-active --quiet vermon && curl --max-time 3 -fsS http://127.0.0.1:8080/health; then echo "Already up to date.";exit 0;fi
+case $(uname -m) in
+ x86_64) binary=vermon-ui;;
+ aarch64|arm64) binary=vermon-ui-arm64;;
+ *) echo 'Unsupported CPU'; exit 1;;
+esac
+sha256sum --check "$binary.sha256"
+if cmp -s "$binary" "$bin" && systemctl is-active --quiet vermon && curl --max-time 3 -fsS http://127.0.0.1:8080/health; then echo "Already up to date.";exit 0;fi
 backup="$bin.backup.$(date +%Y%m%d-%H%M%S).$$"
 cp -p "$bin" "$backup"
 echo "Backup: $backup"
 stage=$(mktemp /opt/vermon/.update.XXXXXX)
 trap 'rm -f "$stage"' EXIT
-install -m 0755 vermon-ui "$stage"
-[[ $(sha256sum "$stage" | cut -d' ' -f1) == $(cut -d' ' -f1 vermon-ui.sha256) ]]
+install -m 0755 "$binary" "$stage"
+[[ $(sha256sum "$stage" | cut -d' ' -f1) == $(cut -d' ' -f1 "$binary.sha256") ]]
 mv -f "$stage" "$bin"
 if systemctl restart vermon; then
  for i in {1..20}; do

@@ -18,5 +18,9 @@ go test ./...
 go vet ./...
 node --test tests/*.cjs
 for file in install-vps.sh scripts/*.sh VERMON-Agent-v1.0/vermon-agent-v1/*.sh; do bash -n "$file"; done
-go build -buildvcs=false -trimpath -o vermon-ui .
-sha256sum vermon-ui > vermon-ui.sha256
+for arch in amd64 arm64; do
+ binary=vermon-ui
+ if [[ $arch == arm64 ]]; then binary=vermon-ui-arm64; fi
+ GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$binary" .
+ sha256sum "$binary" > "$binary.sha256"
+done

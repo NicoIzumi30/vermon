@@ -1,6 +1,21 @@
 # Monitoring update
 
-## Instalasi via GitHub
+## Central di VPS Ubuntu baru
+
+Gunakan akun VPS dengan akses SSH ke repo GitHub. Hubungkan Tailscale dan aktifkan MagicDNS serta HTTPS terlebih dahulu. Siapkan git, openssh-client, curl, python3 dan openssl.
+
+```bash
+git clone git@github.com:NicoIzumi30/vermon.git
+cd vermon
+bash scripts/install-central.sh --check
+sudo bash scripts/install-central.sh
+```
+
+Perintah --check hanya memeriksa paket. Instalasi baru membuat database MySQL dan /etc/vermon/vermon.env. Simpan kredensial dengan aman. Jangan menjalankan instalasi baru untuk memindahkan data dari Central lama.
+
+Untuk memperbarui Central dari direktori repo gunakan `git pull --ff-only` lalu `sudo bash scripts/update.sh`.
+
+## Instalasi agent via GitHub
 
 Sesudah Central diperbarui, buka Fleet Overview → Add server untuk VPS baru atau Settings → VPS installer untuk VPS yang sudah terpasang. Pilih **Get GitHub install command**. Salin perintah curl ke terminal VPS lalu tempel **Copy setup code** saat diminta. Input kode disembunyikan. Perintah memverifikasi SHA-256 bootstrap dan ZIP menggunakan nilai dari Central. Kode pemasangan bersifat rahasia dan berlaku 24 jam. Jangan masukkan kode ke Git, argumen perintah, atau riwayat shell.
 
