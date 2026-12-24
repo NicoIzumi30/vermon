@@ -47,13 +47,23 @@ const groups: Record<number, string> = {
   5: "Remote access",
   8: "Administration",
 };
+const shortcuts = [
+  { index: 0, title: "Fleet" },
+  { index: 1, title: "Server" },
+  { index: 2, title: "Services" },
+  { index: 5, title: "Terminal" },
+];
 const current = computed(() => routes[state.page]);
 const ready = ref(false),
   busy = ref(false);
 const media = matchMedia("(max-width: 900px)");
 function drawer(open = false) {
   state.open = open;
-  nextTick(() => document.getElementById(open ? "close" : "menu")?.focus());
+  nextTick(() => {
+    const target = open ? "close" : window.innerWidth <= 700 ? "more" : "menu";
+    document.getElementById(target)?.focus({ preventScroll: true });
+    if (open) document.getElementById("sidebar")!.scrollTop = 0;
+  });
 }
 function escape(e: KeyboardEvent) {
   if (e.key === "Escape" && state.open) drawer();
@@ -151,7 +161,7 @@ onErrorCaptured((error) => {
     <p>Personal workspace</p>
   </section>
   <div id="app" v-if="state.signed" :class="{ open: state.open }">
-    <header>
+    <header :inert="state.open">
       <button
         id="menu"
         aria-label="Open navigation"
@@ -165,9 +175,44 @@ onErrorCaptured((error) => {
         <i aria-hidden="true"><b></b><b></b><b></b></i>VERMON
       </div>
       <span id="scope">{{ scope }}</span>
+      <select
+        class="phone-server"
+        aria-label="Switch server"
+        :value="state.page === 0 ? '' : state.server"
+        :disabled="!state.hosts.length"
+        @change="select"
+      >
+        <option value="" disabled>All servers</option>
+        <option v-for="h in state.hosts" :key="h.id" :value="h.id">
+          {{ label(h) }}
+        </option>
+      </select>
+      <button class="phone-alerts" aria-label="Notifications" @click="routeTo(11)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="paths[11]" /></svg>
+      </button>
     </header>
+    <nav class="phone-tabs" aria-label="Quick access" :inert="state.open">
+      <button
+        v-for="tab in shortcuts"
+        :key="tab.index"
+        :aria-current="state.page === tab.index ? 'page' : undefined"
+        @click="state.page !== tab.index && routeTo(tab.index)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="paths[tab.index]" /></svg>
+        {{ tab.title }}
+      </button>
+      <button id="more" aria-controls="sidebar" :aria-expanded="state.open"
+        :class="{ selected: !shortcuts.some(t => t.index === state.page) }"
+        @click="drawer(true)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle v-for="x in [5,12,19]" :key="x" :cx="x" cy="12" r="1.25" fill="currentColor" />
+        </svg>
+        More
+      </button>
+    </nav>
     <div id="shade" :hidden="!state.open" @click="drawer()"></div>
-    <aside id="sidebar">
+    <aside id="sidebar" aria-label="Navigation">
+      <h2 class="phone-title">Workspace</h2>
       <button id="close" aria-label="Close navigation" @click="drawer()">
         ×
       </button>

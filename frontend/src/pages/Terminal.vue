@@ -52,10 +52,15 @@ function clear() {
   active.value.term.clear();
   active.value.term.focus();
 }
-function interrupt() {
+const phoneKeys = [
+  ["Esc", "\x1b", "Escape"], ["Tab", "\t", "Tab"],
+  ["←", "\x1b[D", "Left"], ["↑", "\x1b[A", "Up"],
+  ["↓", "\x1b[B", "Down"], ["→", "\x1b[C", "Right"],
+];
+function sendKey(sequence) {
   const t = active.value;
-  if (t.ws?.readyState === 1) {
-    t.ws.send(new Uint8Array([3]));
+  if (t?.ws?.readyState === 1 && t.ws.bufferedAmount < 262144) {
+    t.ws.send(new TextEncoder().encode(sequence));
     t.term.focus();
   }
 }
@@ -244,7 +249,7 @@ onBeforeUnmount(() => tabs.forEach(destroy));
         >
           {{ active.ws ? "Disconnect" : "Reconnect" }}</button
         ><button @click="clear">Clear</button
-        ><button :disabled="active.ws?.readyState !== 1" @click="interrupt">
+        ><button :disabled="active.ws?.readyState !== 1" @click="sendKey('\x03')">
           Ctrl+C
         </button>
       </div>
@@ -256,6 +261,11 @@ onBeforeUnmount(() => tabs.forEach(destroy));
         :hidden="active !== tab"
         class="terminal-host"
       />
+      <div v-if="active" class="phone-keys" role="group" aria-label="Terminal keys">
+        <button v-for="[title, code, label] in phoneKeys" :key="label"
+          :aria-label="label" :disabled="active.ws?.readyState !== 1"
+          @pointerdown.prevent @click="sendKey(code)">{{ title }}</button>
+      </div>
     </div>
     <ConnectionNote :text="active?.identity || 'SSH terminal'" />
   </section>

@@ -81,10 +81,15 @@ test("production entry signs in and loads Fleet with separate terminal assets", 
   await wait(() => document.querySelector(".resources tbody button"));
   assert(!document.querySelector('link[href*="Terminal-"]'));
   assert(!requests.some((u) => u.endsWith("remote")));
+  assert.equal(document.querySelector(".phone-tabs [aria-current]").textContent.trim(), "Fleet");
+  document.querySelector("#more").click();
+  await wait(() => document.querySelector("#app.open"));
+  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await wait(() => !document.querySelector("#app.open"));
   document.querySelector("#theme").click();
   assert.equal(localStorage.getItem("vermon.theme"), "light");
   window.HTMLCanvasElement.prototype.getContext = () => null;
-  document.querySelectorAll("#nav button")[5].click();
+  document.querySelectorAll(".phone-tabs button")[3].click();
   await wait(() => document.querySelector('link[href*="Terminal-"]'));
   document
     .querySelector('link[href*="Terminal-"]')

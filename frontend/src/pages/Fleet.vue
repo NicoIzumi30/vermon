@@ -272,7 +272,7 @@ Agent ID: {{ registered.agent_id }}</pre>
                   s.online ? "Online" : "Offline"
                 }}</span>
               </td>
-              <td v-for="[key] in measures" :key="key">
+              <td v-for="[key] in measures" :key="key" :data-metric="key">
                 <template v-if="s.online && s.stats?.[key]"
                   >{{ pct(s.stats[key].percent)
                   }}<progress
