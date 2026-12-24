@@ -160,17 +160,17 @@
   }
   .resources td:nth-child(6)::before { content: "Last seen · "; }
   .resources progress { min-width: 0; }
-  main:has(.services, .ssh-workspace, .db-browser) {
+  main:has(.services, .ssh-workspace, .db-browser, .sftp) {
     padding: 10px 9px calc(var(--dock) + 10px);
     font-size: 13px;
   }
-  main:has(.services, .ssh-workspace, .db-browser) .heading {
+  main:has(.services, .ssh-workspace, .db-browser, .sftp) .heading {
     gap: 6px;
     margin-bottom: 8px;
   }
-  main:has(.services, .ssh-workspace, .db-browser) h1 { font-size: 20px; }
-  main:has(.services, .ssh-workspace, .db-browser) #subtitle { font-size: 11px; }
-  #content:has(.services, .ssh-workspace, .db-browser) { gap: 9px; }
+  main:has(.services, .ssh-workspace, .db-browser, .sftp) h1 { font-size: 20px; }
+  main:has(.services, .ssh-workspace, .db-browser, .sftp) #subtitle { font-size: 11px; }
+  #content:has(.services, .ssh-workspace, .db-browser, .sftp) { gap: 9px; }
   main:has(.services) #actions button,
   :is(.services, .db-browser, .ssh-workspace) :is(button, select, input[type=search]) {
     min-height: 36px;

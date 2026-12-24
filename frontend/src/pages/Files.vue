@@ -35,7 +35,8 @@ const localFiles = shallowRef([]),
   picker = ref(),
   folderPicker = ref(),
   dragging = ref(false),
-  wide = ref(false);
+  wide = ref(matchMedia("(max-width: 700px)").matches),
+  expandedPath = ref("");
 const jobs = reactive([]),
   running = ref(false);
 let serial = 0,
@@ -134,6 +135,7 @@ async function load(target, position) {
       ...x,
       path: join(data.path, x.name),
     }));
+    expandedPath.value = "";
     selected.value = null;
     edit.value = "";
   } catch (e) {
@@ -347,7 +349,7 @@ onBeforeUnmount(cancel);
           }}</span>
         </div>
         <div class="sf-line">
-          <button @click="wide = !wide">
+          <button :aria-expanded="!wide" @click="wide = !wide">
             {{ wide ? "Show local" : "Remote only" }}</button
           ><button @click="routeTo(12)" :disabled="running">
             Connection settings
@@ -588,7 +590,7 @@ onBeforeUnmount(cancel);
                   <tr
                     v-for="x in visible"
                     :key="x.path"
-                    :class="{ marked: selected?.path === x.path }"
+                    :class="{ marked: selected?.path === x.path, expanded: expandedPath === x.path }"
                   >
                     <td>
                       <button
@@ -616,6 +618,12 @@ onBeforeUnmount(cancel);
                       <code>{{ x.mode }}</code>
                     </td>
                     <td>
+                      <button
+                        class="sf-more"
+                        :aria-label="'Actions for ' + x.name"
+                        :aria-expanded="expandedPath === x.path"
+                        @click="expandedPath = expandedPath === x.path ? '' : x.path"
+                      >⋯</button>
                       <div class="sf-line">
                         <button
                           v-if="!x.directory"

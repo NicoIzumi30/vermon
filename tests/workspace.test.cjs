@@ -481,6 +481,15 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
       queueMicrotask(() => this.onload());
     }
   };
+  assert(!ids.content.querySelector(".sf-local"));
+  const actions = ids.content.querySelector('[aria-label="Actions for archive.bin"]');
+  actions.click();
+  await settle();
+  assert.equal(actions.getAttribute("aria-expanded"), "true");
+  actions.click();
+  find("Show local").click();
+  await settle();
+  assert.equal(actions.getAttribute("aria-expanded"), "false");
   const localPicker = ids.content.querySelector(".sf-local input[type=file]");
   const files = [
     new window.File(["abc"], "one file.txt"),

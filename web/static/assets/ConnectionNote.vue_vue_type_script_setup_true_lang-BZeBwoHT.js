@@ -1,1 +1,0 @@
-import{H as o,o as s,c as a,d as t,t as c,u as r,x as i}from"./index-Cuq8WQXm.js";const p={class:"panel access-note"},m=o({__name:"ConnectionNote",props:{text:{}},setup(n){return(l,e)=>(s(),a("div",p,[t("span",null,c(n.text),1),t("button",{onClick:e[0]||(e[0]=u=>r(i)(12))},"Connection settings")]))}});export{m as _};
