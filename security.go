@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	sessionLifetime  = 24 * time.Hour
+	sessionLifetime  = 72 * time.Hour
 	sessionSeconds   = int(sessionLifetime / time.Second)
 	activeSessionSQL = "expires_at>UTC_TIMESTAMP(6)"
 	sessionCheckSQL  = "SELECT COUNT(*) FROM sessions WHERE token_hash=? AND " + activeSessionSQL

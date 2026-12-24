@@ -168,8 +168,8 @@ func TestFixedSessionLifetime(t *testing.T) {
 	w := httptest.NewRecorder()
 	issueSession(w, httptest.NewRequest("POST", "/api/v1/auth/login", nil))
 	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].MaxAge != 86400 || store.lifetime != 86400 {
-		t.Fatal("login must last one day in browser and database")
+	if len(cookies) != 1 || cookies[0].MaxAge != 259200 || store.lifetime != 259200 {
+		t.Fatal("login must last three days in browser and database")
 	}
 	cookie := cookies[0]
 	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteStrictMode || !bytes.Equal(store.sessionKey, sessionHash(cookie.Value)) || bytes.Equal(store.sessionKey, hash(cookie.Value)) {
