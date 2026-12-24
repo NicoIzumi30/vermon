@@ -185,6 +185,7 @@ async function selectDB(name, keep = false, names = schemas.value) {
   return openTable("", "Structure");
 }
 function openTable(name, next = "Browse") {
+  if (name && matchMedia("(max-width: 700px)").matches) collapsed.value = true;
   setResult(null);
   table.value = name;
   columns.value = [];

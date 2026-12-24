@@ -167,7 +167,8 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
   const terms = [],
     sockets = [];
   class Terminal {
-    constructor() {
+    constructor(options) {
+      this.options = options;
       terms.push(this);
       this.output = [];
     }
@@ -194,7 +195,7 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
   Object.assign(globalThis, {
     fetch,
     terminalFixture: { Terminal, ...FitAddon },
-    matchMedia: () => ({ addEventListener() {}, removeEventListener() {} }),
+    matchMedia: (query) => ({ matches: query === "(max-width: 700px)", addEventListener() {}, removeEventListener() {} }),
     ResizeObserver: class {
       observe() {}
       disconnect() {}
@@ -279,6 +280,7 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
   second.open();
   first.onmessage({ data: "background" });
   second.onmessage({ data: "foreground" });
+  assert.equal(terms[0].options.fontSize, 12);
   assert.deepEqual(terms[0].output, ["background"]);
   assert.deepEqual(terms[1].output, ["foreground"]);
   const before = first.sent.length;
@@ -331,6 +333,10 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
     requests.at(-1).body.sql,
     "SELECT * FROM `example` LIMIT 26 OFFSET 0",
   );
+  assert.equal(ids.content.querySelector(".db-toggle").getAttribute("aria-expanded"), "false");
+  find("Show explorer").click();
+  await settle();
+  assert(ids.content.querySelector(".db-browser:not(.db-collapsed)"));
   const firstRow = ids.content.querySelector('[aria-label="Inspect row 1"]');
   let copied;
   Object.defineProperty(window.navigator, "clipboard", {

@@ -160,17 +160,74 @@
   }
   .resources td:nth-child(6)::before { content: "Last seen · "; }
   .resources progress { min-width: 0; }
-  .ssh-workspace .terminal-controls { gap: 6px; padding: 8px; }
+  main:has(.services, .ssh-workspace, .db-browser) {
+    padding: 10px 9px calc(var(--dock) + 10px);
+    font-size: 13px;
+  }
+  main:has(.services, .ssh-workspace, .db-browser) .heading {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  main:has(.services, .ssh-workspace, .db-browser) h1 { font-size: 20px; }
+  main:has(.services, .ssh-workspace, .db-browser) #subtitle { font-size: 11px; }
+  #content:has(.services, .ssh-workspace, .db-browser) { gap: 9px; }
+  main:has(.services) #actions button,
+  :is(.services, .db-browser, .ssh-workspace) :is(button, select, input[type=search]) {
+    min-height: 36px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+  }
+  .services .fleet-head { padding: 10px; gap: 7px; }
+  .services h2 { font-size: 14px; }
+  .services .service-summary { padding: 0 10px 8px; gap: 3px 10px; font-size: 11px; }
+  .services tr { padding: 9px 10px; gap: 7px; }
+  .services td p { margin-top: 1px; font-size: 11px; }
+  .services .service-badge { font-size: 11px; padding: 2px 7px; }
+  .services .service-actions button { min-height: 36px; padding: 4px 6px; }
+  .services .scroll { max-height: none; }
+
+  .db-browser .db-side { padding: 7px; }
+  .db-side .db-caption { margin-top: 3px; gap: 3px; }
+  .db-side input { margin: 6px 0 0; }
+  .db-count { margin: 6px 0 3px; }
+  .db-tree { max-height: 78px; }
+  .db-browser .db-bar { gap: 5px; }
+  .db-browser .db-path, .db-browser .db-status {
+    min-height: 36px;
+    padding: 3px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .db-browser .db-path button { padding-inline: 4px; }
+  .db-browser .db-tabs button { padding: 6px 9px; border-radius: 0; }
+  .db-browser .db-panel { padding: 0 7px 7px; }
+  .db-panel > .db-bar, .db-results { margin-bottom: 6px; }
+  .db-browser .db-pager, .db-browser .db-tools { font-size: 11px; }
+  .db-panel .db-pager :is(button,select) { padding-inline: 6px; }
+  .db-panel :is(td, th) { min-width: 68px; padding: 5px 7px; font-size: 12px; }
+  .db-panel :is(td, th) button { padding: 0; }
+  .db-panel td .db-bar { gap: 8px; }
+  .db-panel .sql-editor { min-height: 160px; padding: 8px; font-size: 13px; }
+
+  .ssh-workspace .ssh-strip { padding: 4px; gap: 5px; }
+  .ssh-workspace .ssh-tab button:last-child { min-width: 34px; }
+  .ssh-workspace .terminal-controls { gap: 4px; padding: 4px 6px; font-size: 11px; }
   .ssh-workspace .terminal-controls span { flex-basis: 100%; }
   .ssh-workspace .terminal-controls button { flex: 1; }
-  .ssh-workspace .terminal-host { height: max(160px, calc(100dvh - var(--dock) - 420px)); }
+  .ssh-workspace .terminal-host {
+    padding: 4px;
+    min-height: 140px;
+    height: calc(100dvh - var(--dock) - env(safe-area-inset-top) - 295px);
+  }
   .phone-keys {
     display: grid;
     grid-template-columns: repeat(6,minmax(0,1fr));
     border-top: 1px solid var(--line);
   }
-  .phone-keys button { border: 0; border-radius: 0; padding: 0; font-size: 16px; }
+  .ssh-workspace .phone-keys button { border: 0; border-radius: 0; padding: 0; font-size: 14px; }
   .phone-keys button:active { background: var(--hover); }
+  :is(.services, .db-browser) :is(input, textarea, select):focus { font-size: 16px; }
   dialog {
     width: 100%;
     max-width: 100%;

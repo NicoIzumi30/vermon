@@ -17,6 +17,7 @@ const { Terminal } = xterm,
   { FitAddon } = fit;
 
 const { show } = usePage();
+const phone = matchMedia("(max-width: 700px)");
 const tabs = shallowReactive([]),
   active = shallowRef();
 let serial = 0;
@@ -156,6 +157,7 @@ function open(id) {
   }
   show("");
   const term = new Terminal({
+    fontSize: phone.matches ? 12 : 15,
     cursorBlink: true,
     scrollback: 3000,
     theme: { background: "#101010", foreground: "#ededed" },
@@ -182,6 +184,8 @@ function attach(tab, host) {
   term.open(host);
   tab.resize = () => {
     if (tab.dead || active.value !== tab || host.hidden) return;
+    const size = phone.matches ? 12 : 15;
+    if (term.options.fontSize !== size) term.options.fontSize = size;
     fit.fit();
     if (tab.ws?.readyState === 1)
       tab.ws.send(JSON.stringify({ rows: term.rows, cols: term.cols }));
