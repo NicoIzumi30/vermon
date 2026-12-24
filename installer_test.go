@@ -82,7 +82,7 @@ func TestInstallerFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"install-all.sh", "managed-keys.sh", "setup-remote.sh", "setup-database-socket.sh", "vermon-agent-amd64", "vermon-agent-arm64"} {
+	for _, name := range []string{"install-all.sh", "managed-keys.sh", "setup-root.sh", "setup-remote.sh", "setup-database-socket.sh", "vermon-agent-amd64", "vermon-agent-arm64"} {
 		f, err := archive.Open("vermon-agent-v1/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -111,6 +111,31 @@ func TestInstallerFlow(t *testing.T) {
 	if e != nil || p.TerminalKey == p.DatabaseKey || p.DBAuth != "socket" || p.DBUser != socketAccount {
 		t.Fatal("invalid socket credentials")
 	}
+	body["root"] = true
+	call(setup, body, false, 403)
+	var privileged map[string]string
+	if err := json.Unmarshal([]byte(call(path+"?format=github", map[string]bool{"root": true}, true, 200)), &privileged); err != nil {
+		t.Fatal(err)
+	}
+	code, err := base64.StdEncoding.DecodeString(privileged["code"])
+	if err != nil || !strings.Contains(privileged["command"], " --root)") {
+		t.Fatal("missing explicit root command")
+	}
+	ticket := strings.Split(string(code), "\n")[3]
+	if validInstallerTicket(id, ticket) || !validInstallerTicket("root/"+id, ticket) {
+		t.Fatal("incorrect ticket scope")
+	}
+	body["ticket"] = ticket
+	rootKeys := call(setup, body, false, 200)
+	if !strings.HasPrefix(rootKeys, keys) || strings.Count(rootKeys, "ssh-ed25519 ") != 3 || call(setup, body, false, 200) != rootKeys {
+		t.Fatal("root key must be separate and stable")
+	}
+	pending, err := loadConfig(context.Background(), id)
+	if err != nil || pending.username() != defaultSSHUser || pending.PendingRoot == "" || pending.PendingRoot == pending.TerminalKey || pending.PendingRoot == pending.DatabaseKey {
+		t.Fatal("workspace changed before verification")
+	}
+	body["ticket"] = match[1]
+	body["root"] = false
 	body["host"] = "100.64.1.2"
 	call(setup, body, false, 409)
 	call(setup+"?verify=1", body, false, 409)
@@ -131,6 +156,10 @@ func TestInstallerManagedKeys(t *testing.T) {
  [[ $after == "$expected" ]]
  [[ $(remote_keys 'ssh-ed25519 NEW' <<< "$after") == "$expected" ]]
  [[ $(remote_keys 'ssh-ed25519 SECOND' <<< "$after") == "${expected/NEW/SECOND}" ]]
+ managed=$(root_keys 100.66.176.121 'ssh-ed25519 NEW' <<< "$personal")
+ [[ $managed == "$personal"$'\n''from="100.66.176.121",restrict,pty ssh-ed25519 NEW vermon-root-workspace' ]]
+ [[ $(root_keys 100.66.176.121 'ssh-ed25519 NEW' <<< "$managed") == "$managed" ]]
+ [[ $(root_keys '' '' <<< "$managed") == "$personal" ]]
  socket=/run/mysql.sock
  dbkey='restrict,command="/usr/bin/socat STDIO UNIX-CONNECT:/run/mysql.sock" ssh-ed25519 OLD'
  socket_key_matches "$socket" "$dbkey"

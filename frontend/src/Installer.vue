@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { expireSession } from "./state";
 import { exportBlob } from "./widgets";
 const props = defineProps<{ id: string; token?: string }>();
+const root = ref(false);
 const downloading = ref(false),
   message = ref("");
 const filename = computed(() => "install-vermon-" + props.id + ".sh");
@@ -28,7 +29,7 @@ async function download(github = false) {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: props.token || "" }),
+        body: JSON.stringify({ token: props.token || "", root: root.value }),
       },
     );
     if (response.status === 401) return expireSession();
@@ -61,6 +62,15 @@ async function download(github = false) {
     <p>
       Requires Tailscale. Sets up SSH, SFTP, journal access, service controls
       and FULL access to all current application databases, including DROP.
+    </p>
+    <label>
+      <input type="checkbox" v-model="root" :disabled="downloading" @change="setup = undefined; message = ''" />
+      Root Terminal &amp; SFTP
+    </label>
+    <p v-if="root" role="alert">
+      Grants dashboard users full control of this server. Replaces the saved
+      workspace login after verification. Requires root SSH key login and a
+      direct Tailscale connection. Unchecking this option does not revoke access.
     </p>
     <button
       type="button"

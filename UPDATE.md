@@ -99,3 +99,17 @@ Mode **SSH key only · Unix socket** memakai akun khusus vermon-db-socket dan sa
 3. Periksa skrip yang disalin, lalu jalankan perintah yang dicetak di langkah pertama di server target. Pilih READ untuk baca saja atau FULL untuk hak penuh termasuk DROP. Masukkan nama database aplikasi atau ALL untuk semua yang tercantum saat itu. Periksa daftar, lalu ketik YES. Menjalankan ulang dengan key dan akun yang sama menambahkan hak tanpa mencabut izin lama. Skrip memeriksa akses lokal dan membuat aturan authorized_keys yang membatasi kunci ke socket tersebut. Tidak mengubah sshd_config, tidak membuka port database dan tidak memerlukan restart agent. Unit database harus berada di host yang sama dengan akun Linux dan menyediakan Unix socket lokal. Port TCP Docker saja tidak cukup.
 4. Pilih server di Settings → Database authentication → SSH key only. Pilih file kunci privat yang ditampilkan pada langkah pertama, bukan file .pub. Simpan dan jalankan Test saved database tunnel. Harus tampil vermon-db-socket@localhost. Buka Databases untuk memuat daftar otomatis. Uji SELECT CURRENT_USER(). Hak mengikuti mode yang dipilih saat instalasi. Tampilan information_schema dapat muncul sesuai aturan database.
 5. Untuk mencabut akses baru, hapus entri kunci pemasangan ini dari /var/lib/vermon-db-socket/.ssh/authorized_keys pada host, cabut hak akun MySQL tersebut dan periksa sesi yang masih aktif. Beralih mode di dashboard tidak mencabut kunci di host.
+
+### Root Terminal & SFTP
+
+Di Settings → VPS installer, centang **Root Terminal & SFTP** untuk server yang dipilih. Buat perintah dan setup code baru, lalu jalankan di host target. Untuk server terdaftar, pertahankan /etc/vermon/agent.env. Proses ini juga menjalankan konfigurasi service dan grant database seperti instalasi biasa.
+
+Opsi ini memberi pengguna dashboard kendali penuh atas host. Central perlu terhubung langsung melalui IP Tailscale IPv4. Target harus menerima login root dengan public key melalui /root/.ssh/authorized_keys. Installer memeriksa kebijakan sshd tanpa mengubahnya. Kunci khusus ini dibatasi ke alamat Tailscale Central dan diberi penanda vermon-root-workspace. Hanya satu entri root terkelola per mesin. Login workspace sebelumnya diganti setelah tes Terminal dan SFTP berhasil. Buka ulang Terminal dan File Manager untuk menggunakan akun baru. Periksa hasil id -u di Terminal, seharusnya 0.
+
+Untuk mencabut akses, jalankan perintah berikut dari checkout tepercaya di host target.
+
+```bash
+sudo bash VERMON-Agent-v1.0/vermon-agent-v1/setup-root.sh --revoke
+```
+
+Alternatifnya, hapus hanya baris bertanda vermon-root-workspace di /root/.ssh/authorized_keys. Tutup sesi root aktif. Di Settings, kembalikan SSH username ke vermon-remote dan kosongkan Starting directory, lalu simpan. Menghapus registrasi atau melepas centang saja tidak menghapus kunci di target. Jika tes gagal setelah pemasangan kunci dan kamu membatalkan setup, cabut kunci di target juga.

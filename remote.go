@@ -76,6 +76,7 @@ type remoteConfig struct {
 	SSHUser      string `json:"ssh_user"`
 	StartDir     string `json:"start_dir"`
 	WorkspaceKey string `json:"workspace_key"`
+	PendingRoot  string `json:"pending_root,omitempty"`
 
 	HostKeyType string `json:"host_key_type"`
 	Host        string `json:"host"`
@@ -116,7 +117,13 @@ func (p *remoteConfig) prepareWorkspace(old remoteConfig) error {
 	p.SSHUser = strings.TrimSpace(p.SSHUser)
 	p.StartDir = strings.TrimSpace(p.StartDir)
 	user := p.username()
-	if !sshUserRE.MatchString(user) || user == "root" || user == "vermon-db-tunnel" || user == socketAccount {
+	if user == "root" {
+		if old.username() != "root" || old.WorkspaceKey == "" || p.WorkspaceKey != "" {
+			return fmt.Errorf("Use the root option in VPS installer to authorize this server")
+		}
+		p.WorkspaceKey = old.WorkspaceKey
+	}
+	if !sshUserRE.MatchString(user) || user == "vermon-db-tunnel" || user == socketAccount {
 		return fmt.Errorf("Choose a non-root Linux login account")
 	}
 	if p.StartDir != "" && (!path.IsAbs(p.StartDir) || len(p.StartDir) > 4096 || strings.ContainsAny(p.StartDir, "\x00\r\n")) {
@@ -179,6 +186,7 @@ func config(w http.ResponseWriter, r *http.Request) {
 	if old.Host != p.Host || old.Fingerprint != p.Fingerprint {
 		old = remoteConfig{}
 	}
+	p.PendingRoot = ""
 	if err := p.prepareWorkspace(old); err != nil {
 		fail(w, 400, err.Error())
 		return

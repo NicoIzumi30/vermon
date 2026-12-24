@@ -164,6 +164,9 @@ async function submit(mode) {
           destination.
         </p>
         <h2>Terminal and File Manager</h2>
+        <p v-if="draft.ssh_user === 'root'" role="alert">
+          Root access uses the installer key. Leave the key blank to keep it.
+        </p>
         <label
           >SSH username<input
             v-model="draft.ssh_user"

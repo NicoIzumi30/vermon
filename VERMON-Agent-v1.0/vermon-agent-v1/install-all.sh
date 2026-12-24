@@ -68,15 +68,31 @@ fingerprint=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}
 echo "$ip · $fingerprint"
 work=$(mktemp -d /run/vermon-setup.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
+root=false
+pin=()
+if [[ ${1:-} == --root ]];then
+ root=true
+ host=${origin#https://}
+ host=${host%%:*}
+ central=$(getent ahostsv4 "$host" | awk 'NR==1{print $1}') || die 'DNS Central gagal.'
+ bash setup-root.sh --check "$central"
+ port=443
+ if [[ ${origin#https://} == *:* ]]; then port=${origin##*:};fi
+ pin=(--noproxy '*' --resolve "$host:$port:$central")
+ echo "Root Terminal & SFTP · akses penuh dari Central $central"
+fi
 echo '[2/5] Memasangkan kunci publik dengan Central'
-request(){ printf '{"host":"%s","fingerprint":"%s","token":"%s","ticket":"%s","database":%s}' "$ip" "$fingerprint" "$agent_token" "$ticket" "$database" |
- curl -q --silent --show-error --max-time 65 --proto '=https' -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- -o "$work/$1" -w '%{http_code}' "$origin/api/v1/agent/setup/$agent_id$2"; }
+request(){ printf '{"host":"%s","fingerprint":"%s","token":"%s","ticket":"%s","database":%s,"root":%s}' "$ip" "$fingerprint" "$agent_token" "$ticket" "$database" "$root" |
+ curl -q "${pin[@]}" --silent --show-error --max-time 65 --proto '=https' -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- -o "$work/$1" -w '%{http_code}' "$origin/api/v1/agent/setup/$agent_id$2"; }
 status=$(request keys "") || die 'Central tidak dapat dijangkau via HTTPS.'
 [[ $status == 200 ]] || { cat "$work/keys" >&2;die "Pairing gagal (HTTP $status)."; }
 mapfile -t keys < "$work/keys"
 [[ ${keys[0]} == true || ${keys[0]} == false ]] || die 'Respons Central tidak valid.'
-for i in 1 2;do
- if [[ $i == 2 && $database == false ]];then break;fi
+count=1
+if [[ $database == true ]];then count=2;fi
+if [[ $root == true ]];then count=$((count+1));fi
+[[ ${#keys[@]} == $((count+1)) ]] || die 'Versi Central tidak cocok dengan installer.'
+for ((i=1;i<=count;i++));do
  [[ ${keys[i]} =~ ^ssh-ed25519\ [a-zA-Z0-9+/=]+$ ]] || die 'Kunci publik tidak valid.'
  printf '%s\n' "${keys[i]}" >"$work/$i.pub"
  ssh-keygen -lf "$work/$i.pub"
@@ -90,6 +106,9 @@ failed=0
 echo '[3/5] Mengaktifkan telemetry'
 bash install-monitor.sh || { echo "Telemetry gagal"; failed=1; }
 echo '[4/5] Mengatur Terminal, SFTP, log, dan kontrol service'
+if [[ $root == true ]];then
+ bash setup-root.sh "$work/$count.pub" "$central" || failed=1
+fi
 if bash setup-remote.sh "$work/1.pub" --reconcile; then
 if getent group systemd-journal >/dev/null;then
  usermod -aG systemd-journal vermon-remote || failed=1

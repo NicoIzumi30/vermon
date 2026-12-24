@@ -42,6 +42,11 @@ func TestWorkspaceAccounts(t *testing.T) {
 			t.Fatal(u)
 		}
 	}
+	authorized := remoteConfig{SSHUser: "root", WorkspaceKey: "dedicated", TerminalKey: "service"}
+	saved := remoteConfig{SSHUser: "root", TerminalKey: "service"}
+	if err := saved.prepareWorkspace(authorized); err != nil || saved.workspace().TerminalKey != "dedicated" || saved.serviceAccount().TerminalKey != "service" {
+		t.Fatal("incorrect root key separation")
+	}
 	for _, d := range []string{"relative", "/folder\nline", "/folder\x00"} {
 		p := remoteConfig{StartDir: d}
 		if p.prepareWorkspace(old) == nil {

@@ -18,3 +18,11 @@ backup_keys(){
  cat "$2" > "$dest"
  echo "Backup SSH: $dest"
 }
+
+# The marker belongs only to VERMON. Preserve all other root logins.
+root_keys(){
+ awk -v ip="$1" -v key="$2" '
+ $NF=="vermon-root-workspace" && $2=="ssh-ed25519" && $1 ~ /^from="100\.[0-9.]+",restrict,pty$/ {next}
+ {print}
+ END {if (key!="") print "from=\"" ip "\",restrict,pty",key,"vermon-root-workspace"}'
+}

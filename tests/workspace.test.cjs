@@ -539,11 +539,13 @@ test("navigate all dashboard views, service confirmation, file listing, SQL brow
   await goto(12);
   assert(find("Save connection"));
   responses["installer"] = { command: "curl fixture", code: "private-fixture" };
+  ids.content.querySelector('.installer input[type="checkbox"]').click();
   find("Get GitHub install command").click();
   await settle();
   assert.equal(requests.at(-1).key, "installer");
   assert.match(requests.at(-1).url, /installer\?format=github/);
   assert.equal(requests.at(-1).body.token, "");
+  assert.equal(requests.at(-1).body.root, true);
   assert(find("Copy setup code"));
   assert.equal(
     ids.content.querySelector(".installer textarea").value,

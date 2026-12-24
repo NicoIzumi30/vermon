@@ -27,4 +27,4 @@ IFS= read -rsp 'Paste VERMON setup code: ' code </dev/tty
 printf '\n'
 printf '%s' "$code" | base64 -d >enrollment
 unset code
-bash install-all.sh
+bash install-all.sh "${2:-}"
