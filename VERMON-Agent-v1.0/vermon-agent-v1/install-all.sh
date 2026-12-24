@@ -69,8 +69,9 @@ echo "$ip · $fingerprint"
 work=$(mktemp -d /run/vermon-setup.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 echo '[2/5] Memasangkan kunci publik dengan Central'
-status=$(printf '{"host":"%s","fingerprint":"%s","token":"%s","ticket":"%s","database":%s}' "$ip" "$fingerprint" "$agent_token" "$ticket" "$database" |
- curl --silent --show-error --max-time 45 --proto '=https' -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- -o "$work/keys" -w '%{http_code}' "$origin/api/v1/agent/setup/$agent_id") || die 'Central tidak dapat dijangkau via HTTPS.'
+request(){ printf '{"host":"%s","fingerprint":"%s","token":"%s","ticket":"%s","database":%s}' "$ip" "$fingerprint" "$agent_token" "$ticket" "$database" |
+ curl -q --silent --show-error --max-time 65 --proto '=https' -H "Origin: $origin" -H 'Content-Type: application/json' --data-binary @- -o "$work/$1" -w '%{http_code}' "$origin/api/v1/agent/setup/$agent_id$2"; }
+status=$(request keys "") || die 'Central tidak dapat dijangkau via HTTPS.'
 [[ $status == 200 ]] || { cat "$work/keys" >&2;die "Pairing gagal (HTTP $status)."; }
 mapfile -t keys < "$work/keys"
 [[ ${keys[0]} == true || ${keys[0]} == false ]] || die 'Respons Central tidak valid.'
@@ -85,29 +86,34 @@ if [[ ! -e $envfile ]];then
  printf 'VERMON_ENDPOINT=%s\nVERMON_TOKEN=%s\nVERMON_ID=%s\nVERMON_INTERVAL=30\n' "$endpoint" "$agent_token" "$agent_id" > "$work/agent.env"
  install -m 600 "$work/agent.env" "$envfile"
 fi
-unset agent_token ticket current
+failed=0
 echo '[3/5] Mengaktifkan telemetry'
-bash install-monitor.sh
+bash install-monitor.sh || { echo "Telemetry gagal"; failed=1; }
 echo '[4/5] Mengatur Terminal, SFTP, log, dan kontrol service'
-bash setup-remote.sh "$work/1.pub"
+if bash setup-remote.sh "$work/1.pub" --reconcile; then
 if getent group systemd-journal >/dev/null;then
- usermod -aG systemd-journal vermon-remote
+ usermod -aG systemd-journal vermon-remote || failed=1
 fi
-if [[ ! -e /etc/sudoers.d/vermon-services ]];then
+rules=/etc/sudoers.d/vermon-services
+if [[ ! -e $rules ]] || grep -Fxq '# VERMON all loaded services' "$rules";then
  systemctl list-units --type=service --all --no-legend --plain --no-pager --full |
- awk '$2=="loaded" && $1 ~ /^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$/ {print $1}' | sort -u > "$work/services"
+ awk '$2=="loaded" && $1 ~ /^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$/ {print $1}' | sort -u > "$work/services" || failed=1
  mapfile -t units < "$work/services"
- ((${#units[@]})) || die 'Tidak ada unit systemd yang dapat dikelola.'
- bash setup-service-control.sh "${units[@]}"
- echo "${#units[@]} service dikonfigurasi."
+ if ((${#units[@]})) && VERMON_ALL_LOADED=1 bash setup-service-control.sh "${units[@]}"; then
+  echo "${#units[@]} service dikonfigurasi."
+ else failed=1; echo 'Setup izin service gagal.'; fi
 else
- visudo -cf /etc/sudoers.d/vermon-services
+ visudo -cf "$rules" || failed=1
  echo 'Mempertahankan aturan service yang sudah ada.'
+fi
+else
+ echo 'Setup SSH gagal. Melanjutkan pemeriksaan database.'
+ failed=1
 fi
 echo '[5/5] Database lokal'
 if [[ $database == true ]];then
  echo 'FULL pada semua database aplikasi saat ini. Hak ini termasuk DROP.'
- bash setup-database-socket.sh "$work/2.pub" --full-all
+ bash setup-database-socket.sh "$work/2.pub" --full-all || { echo "Setup database gagal"; failed=1; }
 else
  echo 'MySQL/MariaDB lokal aktif tidak ditemukan. Database dilewati.'
 fi
@@ -115,4 +121,13 @@ if [[ ${keys[0]} != true ]];then
  echo "Remote belum diizinkan. Tambahkan $ip ke VERMON_ALLOWED_SSH_IPS di /etc/vermon/vermon.env pada Central dan restart vermon." >&2
  exit 2
 fi
+echo "Tes koneksi dari Central"
+status=$(request report "?verify=1") || die 'Tes koneksi Central gagal. Periksa jaringan lalu ulangi installer.'
+unset agent_token ticket current
+if [[ $status == 200 || $status == 502 ]] && grep -q '^Terminal ' "$work/report"; then
+ cat "$work/report"
+else
+ die "Tes tidak tersedia (HTTP $status). Periksa versi Central dan masa berlaku setup code."
+fi
+[[ $status == 200 && $failed == 0 ]] || die 'Setup sebagian berhasil. Periksa tahap yang gagal lalu jalankan ulang untuk server yang sama.'
 echo "Selesai · $agent_id · $ip. Hapus file installer yang berisi token setelah berhasil."

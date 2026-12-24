@@ -82,7 +82,7 @@ func TestInstallerFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"install-all.sh", "setup-remote.sh", "setup-database-socket.sh", "vermon-agent-amd64", "vermon-agent-arm64"} {
+	for _, name := range []string{"install-all.sh", "managed-keys.sh", "setup-remote.sh", "setup-database-socket.sh", "vermon-agent-amd64", "vermon-agent-arm64"} {
 		f, err := archive.Open("vermon-agent-v1/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -96,6 +96,7 @@ func TestInstallerFlow(t *testing.T) {
 	setup := "agent/setup/" + id
 	body := map[string]any{"ticket": match[1], "host": "100.64.1.1", "fingerprint": "SHA256:" + strings.Repeat("A", 43)}
 	call(setup, body, false, 401)
+	call(setup+"?verify=1", body, false, 401)
 	body["token"] = reg["token"]
 	initial := call(setup, body, false, 200)
 	body["database"] = true
@@ -112,7 +113,30 @@ func TestInstallerFlow(t *testing.T) {
 	}
 	body["host"] = "100.64.1.2"
 	call(setup, body, false, 409)
+	call(setup+"?verify=1", body, false, 409)
 	if strings.Contains(call(path, map[string]string{}, true, 200), reg["token"]) {
 		t.Fatal("settings leaked original token")
+	}
+}
+
+func TestInstallerManagedKeys(t *testing.T) {
+	cmd := exec.Command("bash", "-euc", `
+ source VERMON-Agent-v1.0/vermon-agent-v1/managed-keys.sh
+ opts=no-agent-forwarding,no-port-forwarding,no-X11-forwarding
+ personal="ssh-ed25519 PERSONAL laptop"
+ custom="$opts ssh-ed25519 OTHER custom"
+ before=$(printf '%s\n' "$personal" "$opts ssh-ed25519 OLD" "$custom")
+ after=$(remote_keys 'ssh-ed25519 NEW' <<< "$before")
+ expected=$(printf '%s\n' "$personal" "$custom" "$opts ssh-ed25519 NEW vermon-managed")
+ [[ $after == "$expected" ]]
+ [[ $(remote_keys 'ssh-ed25519 NEW' <<< "$after") == "$expected" ]]
+ [[ $(remote_keys 'ssh-ed25519 SECOND' <<< "$after") == "${expected/NEW/SECOND}" ]]
+ socket=/run/mysql.sock
+ dbkey='restrict,command="/usr/bin/socat STDIO UNIX-CONNECT:/run/mysql.sock" ssh-ed25519 OLD'
+ socket_key_matches "$socket" "$dbkey"
+ if socket_key_matches /other "$dbkey" || socket_key_matches "$socket" "$dbkey"$'\n'"$personal" || socket_key_matches "$socket" "$personal"; then exit 1; fi
+ `)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("managed keys: %v %s", err, out)
 	}
 }

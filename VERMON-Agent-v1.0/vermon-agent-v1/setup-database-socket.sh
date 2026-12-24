@@ -63,10 +63,22 @@ case "$plugin" in
 esac
 echo "Local socket: $socket ($plugin)"
 authorized="restrict,command=\"/usr/bin/socat STDIO UNIX-CONNECT:$socket\" $key"
+rotate=0
 if ((existing)); then
  [[ $(admin "SELECT COUNT(*) FROM mysql.user WHERE User='$account' AND Host='localhost' AND plugin='$plugin'") == 1 ]] || die 'Existing database identity is not the expected socket account.'
- [[ -f $home/.ssh/authorized_keys && ! -L $home/.ssh/authorized_keys && $(stat -c %u "$home/.ssh/authorized_keys") == 0 && $(cat "$home/.ssh/authorized_keys") == "$authorized" ]] || die 'SSH identity or socket differs. Existing access unchanged.'
- echo 'Existing account verified. This setup only adds permissions.'
+ file=$home/.ssh/authorized_keys
+ for path in "$home" "$home/.ssh" "$file"; do
+  [[ ! -L $path && $(stat -c %u "$path") == 0 && $(stat -c %a "$path") =~ ^[0-7][0145][0145]$ ]] || die 'Unsafe socket account permissions.'
+ done
+ [[ -f $file ]] || die 'Missing database key.'
+ old=$(cat "$file")
+ if [[ $old != "$authorized" ]]; then
+  [[ ${2:-} == --full-all ]] || die "Existing database key preserved."
+  source "$(dirname "$0")/managed-keys.sh"
+  [[ ${2:-} == --full-all ]] && socket_key_matches "$socket" "$old" || die 'Custom database key or socket preserved.'
+  backup_keys vermon-db-socket "$file"
+  rotate=1
+ fi
 fi
 listing=$(admin "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE LOWER(SCHEMA_NAME) NOT IN ('mysql','information_schema','performance_schema','sys') ORDER BY SCHEMA_NAME")
 [[ -n $listing ]] || die 'No application databases found.'
@@ -141,10 +153,11 @@ for i in "${!schemas[@]}"; do
  [[ $identity == "$account@localhost" ]] || die 'Socket identity check failed.'
  echo "Verified: $identity on $schema"
 done
-if ((!existing));then
- printf '%s\n' "$authorized" > "$home/.ssh/key.new"
- chmod 0644 "$home/.ssh/key.new"
- mv "$home/.ssh/key.new" "$home/.ssh/authorized_keys"
+if ((!existing || rotate));then
+ staged=$(mktemp "$home/.ssh/key.XXXXXXXX")
+ printf '%s\n' "$authorized" > "$staged"
+ chmod 0644 "$staged"
+ mv -fT "$staged" "$home/.ssh/authorized_keys"
 fi
 admin "SHOW GRANTS FOR '$account'@'localhost'"
 echo "Ready: $privileges on ${#schemas[@]} database(s). In VERMON select SSH key only."

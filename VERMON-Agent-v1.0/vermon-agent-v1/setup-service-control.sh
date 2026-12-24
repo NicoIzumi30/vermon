@@ -5,6 +5,7 @@ id vermon-remote >/dev/null
 command -v visudo >/dev/null
 [[ $(command -v systemctl) == /usr/bin/systemctl ]] || exit 1
 f=$(mktemp); trap 'rm -f "$f"' EXIT
+if [[ ${VERMON_ALL_LOADED:-} == 1 ]]; then echo "# VERMON all loaded services" > "$f"; fi
 for unit in "$@"; do
  [[ $unit =~ ^[a-zA-Z0-9][a-zA-Z0-9_.@-]*\.service$ ]] || exit 1
  [[ $(systemctl show -p LoadState --value "$unit") == loaded ]] || exit 1

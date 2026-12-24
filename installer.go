@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/pkg/sftp"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -145,6 +147,19 @@ func enrollVPS(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "Invalid Tailscale address or SSH host fingerprint")
 		return
 	}
+	if r.URL.Query().Get("verify") == "1" {
+		p, err := loadConfig(r.Context(), id)
+		if err != nil || p.Host != q.Host || p.Fingerprint != q.Fingerprint || p.Port != 22 || (q.Database && p.DBAuth != "socket") {
+			fail(w, 409, "Periksa identitas SSH dan konfigurasi database di Settings.")
+			return
+		}
+		if !allowedHost(p.Host) {
+			fail(w, 403, "IP belum diizinkan di Central.")
+			return
+		}
+		verifyInstallation(w, r, p, q.Database)
+		return
+	}
 	tx, err := db.BeginTx(r.Context(), nil)
 	if err != nil {
 		fail(w, 503, "Cannot open configuration")
@@ -231,4 +246,72 @@ func enrollVPS(w http.ResponseWriter, r *http.Request) {
 	audit(r, "installer.enrolled")
 	w.Header().Set("Content-Type", "text/plain")
 	fmt.Fprintf(w, "%t\n%s", allowedHost(q.Host), keys)
+}
+
+// Probe the saved destination only. Never execute a service action during setup.
+func verifyInstallation(w http.ResponseWriter, r *http.Request, p remoteConfig, database bool) {
+	var report strings.Builder
+	code := 200
+	probe := func(name string, cfg remoteConfig, dbMode bool, test func(context.Context, *ssh.Client) bool) {
+		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		defer cancel()
+		c, err := connect(ctx, cfg, dbMode)
+		if err == nil {
+			defer c.Close()
+			stop := context.AfterFunc(ctx, func() { c.Close() })
+			defer stop()
+			if test(ctx, c) {
+				fmt.Fprintln(&report, name, "OK")
+				return
+			}
+		}
+		code = 502
+		fmt.Fprintln(&report, name, "GAGAL")
+	}
+	probe("Terminal", p.workspace(), false, func(_ context.Context, c *ssh.Client) bool {
+		s, e := c.NewSession()
+		if e != nil {
+			return false
+		}
+		defer s.Close()
+		if s.RequestPty("xterm-256color", 24, 80, ssh.TerminalModes{}) != nil {
+			return false
+		}
+		command := "true"
+		if p.StartDir != "" {
+			command = startDirectoryCommand(p.StartDir)
+		}
+		return s.Run(command) == nil
+	})
+	probe("SFTP", p.workspace(), false, func(_ context.Context, c *ssh.Client) bool {
+		f, e := sftp.NewClient(c)
+		if e != nil {
+			return false
+		}
+		defer f.Close()
+		_, e = f.Getwd()
+		return e == nil
+	})
+	probe("Izin restart vermon-agent.service", p.serviceAccount(), false, func(_ context.Context, c *ssh.Client) bool {
+		s, e := c.NewSession()
+		if e != nil {
+			return false
+		}
+		defer s.Close()
+		return s.Run("sudo -n -l -- /usr/bin/systemctl restart vermon-agent.service") == nil
+	})
+	if database {
+		probe("Database", p, true, func(ctx context.Context, c *ssh.Client) bool {
+			d, e := openDatabase(c, p, "")
+			if e != nil {
+				return false
+			}
+			defer d.Close()
+			var user string
+			return d.QueryRowContext(ctx, "SELECT CURRENT_USER()").Scan(&user) == nil && user == socketAccount+"@localhost"
+		})
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(code)
+	fmt.Fprint(w, report.String())
 }
